@@ -36,21 +36,29 @@ def configured() -> bool:
 
 
 def send(subject: str, html_body: str, text_body: str, idempotency_key: str, to: Optional[List[str]] = None) -> Dict:
+    """One separate email per recipient (nobody sees the other address). ok if at least one was delivered to Resend."""
     key = os.environ.get("RESEND_API_KEY")
     if not key:
         return {"ok": False, "error": "RESEND_API_KEY is not set"}
-    payload = {"from": SENDER, "to": to or RECIPIENTS, "subject": subject, "html": html_body, "text": text_body}
-    request = urllib.request.Request(
-        "https://api.resend.com/emails", data=json.dumps(payload).encode(), method="POST",
-        headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json", "Idempotency-Key": idempotency_key[:256], "User-Agent": "madeline-job-radar"},
-    )
-    try:
-        with urllib.request.urlopen(request, timeout=20) as response:
-            return {"ok": True, "id": json.loads(response.read().decode()).get("id")}
-    except urllib.error.HTTPError as error:
-        return {"ok": False, "error": f"{error.code} {error.read().decode()[:300]}"}
-    except Exception as error:
-        return {"ok": False, "error": f"{type(error).__name__}: {error}"}
+    results = []
+    for index, recipient in enumerate(to or RECIPIENTS):
+        payload = {"from": SENDER, "to": [recipient], "subject": subject, "html": html_body, "text": text_body}
+        request = urllib.request.Request(
+            "https://api.resend.com/emails", data=json.dumps(payload).encode(), method="POST",
+            headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json", "Idempotency-Key": f"{idempotency_key[:240]}:{index}", "User-Agent": "madeline-job-radar"},
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=20) as response:
+                results.append({"ok": True, "id": json.loads(response.read().decode()).get("id")})
+        except urllib.error.HTTPError as error:
+            results.append({"ok": False, "error": f"{error.code} {error.read().decode()[:300]}"})
+        except Exception as error:
+            results.append({"ok": False, "error": f"{type(error).__name__}: {error}"})
+    if not results:
+        return {"ok": False, "error": "No recipients (ALERT_TO is empty)."}
+    sent = [r for r in results if r["ok"]]
+    return {"ok": bool(sent), "id": ",".join(r["id"] or "" for r in sent), "sent": len(sent), "of": len(results),
+            "error": "; ".join(r["error"] for r in results if not r["ok"])}
 
 
 def due_digest(now: datetime, sent: List[Dict]) -> Optional[str]:
