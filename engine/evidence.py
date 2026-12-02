@@ -169,7 +169,8 @@ def lint(text_value: str, *, allow_unconfirmed: bool = False, kind: str = "cv") 
         needs_title = kind == "cv" or re.search(r"sales", title)
         if needs_title and employer in low and title not in low:
             problems.append({"severity": "critical", "issue": f"{role['employer']} appears without the real title {role['title']}."})
-        if re.search(r"\b(operations|account|office) (manager|coordinator|lead) (at|with) " + re.escape(employer), low):
+        altered = re.search(r"\b(operations|account|office) (manager|coordinator|lead) (at|with) " + re.escape(employer), low)
+        if altered and not low[max(0, altered.start() - 6):altered.start()].endswith(title.split()[0] + " "):
             problems.append({"severity": "critical", "issue": f"The {role['employer']} title was altered."})
     for pattern, message in FORBIDDEN:
         hit = re.search(pattern, low)
@@ -179,7 +180,7 @@ def lint(text_value: str, *, allow_unconfirmed: bool = False, kind: str = "cv") 
         problems.append({"severity": "critical", "issue": "Unconfirmed claims about refunds, subscriptions, app feedback or a chatbot."})
     if "atlas.ti" in low and by_id("msc_atlasti") and not by_id("msc_atlasti").get("confirmed"):
         problems.append({"severity": "critical", "issue": "ATLAS.ti is not confirmed on the CVs in this workspace."})
-    for number in re.findall(r"\b\d{2,}(?:[.,]\d+)?\s*(%|percent|cases|clients|applications|candidates|files|eur|€)", low):
+    for number in re.findall(r"\b\d{2,}(?:[.,]\d+)?\s*(%|percent|cases|clients|applications|candidates|files|eur\b|€)", low):
         problems.append({"severity": "critical", "issue": "An unsupported number or metric appears.", "text": number})
     allowed_employers = {r["employer"].lower() for r in roles}
     for employer in re.findall(r"(?:at|with|for) ([A-Z][A-Za-z&]+(?: [A-Z][A-Za-z&]+)?) \((?:20\d\d)", text_value or ""):
