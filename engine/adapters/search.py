@@ -64,6 +64,23 @@ def lead_from_result(result: Dict, query: str) -> Dict:
             "snippet": result.get("snippet") or result.get("description") or "", "date": result.get("date") or "", "query": query}
 
 
+def site_search_url(result: Dict) -> str:
+    """A link that opens the listing's own site searched for this title, for results we may not follow."""
+    lead = lead_from_result(result, result.get("query", ""))
+    words = " ".join(x for x in (lead["title"], lead["company"]) if x)
+    query = result.get("query", "")
+    place = "Thessaloniki" if re.search(r"thessalon|θεσσαλον", query, re.I) else "Greece"
+    if "linkedin.com" in query:
+        return "https://www.linkedin.com/jobs/search/?" + urllib.parse.urlencode({"keywords": words, "location": place})
+    if "indeed.com" in query:
+        return "https://gr.indeed.com/jobs?" + urllib.parse.urlencode({"q": words, "l": place})
+    if "glassdoor" in query:
+        return "https://www.glassdoor.com/Job/jobs.htm?" + urllib.parse.urlencode({"sc.keyword": words})
+    if "jobfind.gr" in query:
+        return "https://www.jobfind.gr/JobAds/all/Thessaloniki/GR/Theseis_Ergasias?" + urllib.parse.urlencode({"keywords": words})
+    return "https://www.google.com/search?" + urllib.parse.urlencode({"q": f'"{lead["title"]}" {lead["company"]} {place}'.strip()})
+
+
 def relative_date(value: str) -> str:
     """Google's '3 days ago' or 'Nov 28, 2026' as an ISO date."""
     from datetime import datetime, timedelta, timezone

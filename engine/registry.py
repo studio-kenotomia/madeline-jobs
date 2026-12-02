@@ -127,8 +127,13 @@ def search_leads(ctx: Dict) -> List[Dict]:
     results = search.serper(limit_queries=3, offset=offset, queries=search.LEAD_QUERIES, recency="qdr:w")
     for result in results:
         url = result.get("url") or ""
-        if not re.search(r"linkedin\.com/jobs/view/|indeed\.com/(viewjob|rc/clk|m/basecamp/viewjob)|glassdoor\.[a-z.]+/(job-listing|Job/)|jobfind\.gr/JobAd|kariera\.gr/(en/)?jobs/|skywalker\.gr/el/aggelia-ergasias/|workable\.com|lever\.co|greenhouse\.io|europelanguagejobs|myworkdayjobs", url):
+        if "google.com/goto" in url or "google.com/url" in url:
+            # Search results now come as Google redirect links, which robots.txt says not to follow.
+            # Link the card to a search on the original site for this exact title instead.
+            url = search.site_search_url(result)
+        elif not re.search(r"linkedin\.com/jobs/view/|indeed\.com/(viewjob|rc/clk|m/basecamp/viewjob)|glassdoor\.[a-z.]+/(job-listing|Job/)|jobfind\.gr/JobAd|kariera\.gr/(en/)?jobs/|skywalker\.gr/el/aggelia-ergasias/|workable\.com|lever\.co|greenhouse\.io|europelanguagejobs|myworkdayjobs|avature\.net|careers\.ey\.com", url):
             continue
+        result = dict(result, url=url)
         lead = search.lead_from_result(result, result.get("query", ""))
         if not lead["title"] or re.search(r"^\d+\+? .*jobs? in|jobs in |θέσεις εργασίας σε", lead["title"], re.I):
             continue
@@ -136,7 +141,7 @@ def search_leads(ctx: Dict) -> List[Dict]:
         jobs.append(make_job(
             source="search-leads", source_type="lead", title=lead["title"], company=lead["company"], url=url, location=lead["location"],
             description_text=f"{lead['snippet']}\n\nFound through Google on {site.group(1).title() if site else 'the web'}. The full advert is on the original page.",
-            source_job_id=re.sub(r"[?#].*$", "", url), date_posted=search.relative_date(lead["date"]),
+            source_job_id=re.sub(r"[#].*$", "", url) if "search" in url or "jobs?" in url else re.sub(r"[?#].*$", "", url), date_posted=search.relative_date(lead["date"]),
             extra={"found_by_query": lead["query"], "lead": True},
         ))
     if not jobs:
