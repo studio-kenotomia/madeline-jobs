@@ -13,10 +13,10 @@ ROLE_FAMILIES: Dict[str, List[str]] = {
     ],
     "operations": [
         r"operations (coordinator|assistant|associate|specialist|administrator|analyst)", r"business operations", r"travel operations",
-        r"business services", r"operations officer", r"coordinator\b", r"συντονιστ",
+        r"business services", r"operations officer", r"coordinator\b", r"συντονιστ", r"operations (trainee|intern|graduate)", r"(planning|procurement|purchasing) (trainee|intern|assistant)",
     ],
     "projects": [
-        r"project (assistant|coordinator|officer|administrator|support)", r"programme (assistant|coordinator|officer)", r"program (assistant|coordinator)",
+        r"project (assistant|coordinator|officer|administrator|support)", r"junior (localization |localisation )?project manager", r"locali[sz]ation (project|production) (manager|coordinator|associate)", r"programme (assistant|coordinator|officer)", r"program (assistant|coordinator)",
         r"proposal", r"tender", r"grant", r"eu (project|programme|program|funded)", r"horizon europe", r"erasmus", r"interreg",
         r"βοηθός έργου", r"συντονιστής έργου", r"διαχείριση έργ", r"ευρωπαϊκ(ά|ών) προγρ", r"συγχρηματοδοτ", r"εσπα", r"προτάσε", r"διαγωνισμ",
     ],
@@ -35,7 +35,8 @@ ROLE_FAMILIES: Dict[str, List[str]] = {
     ],
     "people_ops": [
         r"people operations", r"hr (coordinator|assistant|administrator|services|operations|generalist)", r"human resources (assistant|coordinator)",
-        r"talent (operations|coordinator)", r"recruit(ing|ment) coordinator", r"onboarding (coordinator|specialist)", r"ανθρώπινου δυναμικού",
+        r"talent (operations|coordinator)", r"\bhr\b[^,;]{0,40}\b(trainee|intern|graduate)", r"(human resources|people)[^,;]{0,30}\b(trainee|intern|graduate)",
+        r"compensation (&|and) benefits (assistant|trainee|associate|coordinator)", r"payroll (assistant|trainee|associate)", r"recruit(ing|ment) coordinator", r"onboarding (coordinator|specialist)", r"ανθρώπινου δυναμικού",
     ],
     "education_admin": [
         r"student services", r"admissions (officer|administrator|coordinator)", r"registrar", r"international (office|programmes|programs)", r"academic (administrator|coordinator)",
@@ -52,13 +53,23 @@ EXCLUDED_FAMILIES: Dict[str, List[str]] = {
         r"commercial (manager|executive|specialist)", r"lead generation", r"inside sales", r"πωλ(ήσ|ητ|ησ)", r"σύμβουλος πωλήσεων", r"εμπορικ(ός|ού) αντιπρόσωπ",
         r"\bbroker\b", r"telemarketing", r"retention (agent|specialist|representative)", r"διακράτησης", r"alliances?\b", r"partnerships? (manager|lead|director)",
         r"ecosystem development", r"revenue operations", r"sales operations", r"\bgtm\b", r"go-to-market",
+        r"account (management|coordinator|specialist|development)", r"client (acquisition|development)", r"customer acquisition", r"pre-?sales",
+        r"lead (qualification|gen)", r"outreach (specialist|representative|associate)", r"renewals?\b", r"\bmarketer\b", r"growth (associate|specialist|hacker)",
+        r"merchant (onboarding|acquisition)", r"commercial (coordinator|assistant|associate|operations)", r"εμπορικ(ός|ή|ού) (υπάλληλ|συντονιστ|βοηθ)",
     ],
     "customer_service": [
         r"customer (service|support|success|care|experience|operations)", r"client (support|services representative)", r"help ?desk", r"service desk",
         r"call (center|centre)", r"contact (center|centre)", r"εξυπηρέτηση πελατ", r"τηλεφωνικ(ή|ό) (εξυπηρ|κέντρ)", r"\bagent\b", r"εκπρόσωπος",
         r"technical support", r"support (specialist|representative|agent|associate)", r"\bbpo\b", r"overdue|receivables|collections?\b|debt", r"ληξιπρόθεσμ",
+        r"client services?\b", r"guest (relations|services|experience)", r"customer (expert|advisor|adviser|consultant|associate|specialist|representative|relations|onboarding|happiness)",
+        r"member services", r"player (support|experience)", r"(dutch|english|german|french|nordic|flemish)[- ]speaking (customer|support|advisor|agent|representative|specialist|expert)",
+        r"\b(it|tech) support\b", r"support (engineer|analyst|executive|officer|coordinator)", r"service (advisor|representative|agent)", r"complaints?\b",
+        r"wellcome|welcome (coordinator|agent|host)|doorman|concierge", r"reservations? (agent|officer|specialist|coordinator)",
     ],
-    "moderation": [r"content (moderat|review)", r"trust (and|&) safety", r"moderator"],
+    "moderation": [
+        r"content (moderat|review|analyst|evaluator|specialist - safety)", r"trust (and|&) safety", r"moderator", r"(ads?|policy) (review|enforcement)", r"safety (specialist|analyst|reviewer)",
+        r"(search|ads|map|data) (quality )?(rater|evaluator)", r"\brater\b", r"annotat", r"labell?ing (specialist|analyst|agent)", r"social media (review|safety)",
+    ],
     "hospitality": [
         r"bartender", r"barista", r"waiter", r"waitress", r"waitstaff", r"\bcook\b", r"\bchef\b", r"housekeep", r"receptionist", r"front desk", r"front office", r"hotel",
         r"σερβιτ", r"μάγειρ", r"καμαριέρ", r"ρεσεψιον", r"μπάρμαν", r"υπάλληλος υποδοχής",
@@ -154,6 +165,17 @@ def find(patterns: List[str], text_value: str) -> Optional[str]:
         if match:
             return match.group(0)
     return None
+
+
+# Companies so close to her background (migration and visas, environment and climate, EU institutions)
+# that a sales or client-facing role there is still worth showing, capped and clearly flagged.
+DREAM_COMPANY = re.compile(
+    r"fragomen|newland chase|\bcibt\b|\bbal\b|berry appleman|vialto|localyze|envoy global|boundless immigration|santa fe relocation|k2 corporate mobility|"
+    r"crown world mobility|\bsirva\b|cartus|\biom\b|international organization for migration|unhcr|\beuaa\b|asylum agency|frontex|cedefop|"
+    r"european (environment agency|commission|parliament|investment bank|training foundation)|\bwwf\b|greenpeace|clientearth|\biucn\b|\bundp\b|\bunep\b|"
+    r"climeworks|watershed|patch|ecosia|too good to go|south pole|carbon trust|climate|goulandris|\bekby\b|\bdraxis\b|\bcerth\b",
+    re.I,
+)
 
 
 def family_of(title: str, body: str) -> Tuple[Optional[str], Optional[str]]:

@@ -154,6 +154,34 @@ class Geography(unittest.TestCase):
     def test_athens_onsite_rejected(self):
         self.assertEqual(rank.geography({"location_raw": "Athens, Greece", "description_text": "", "title": "Administrator"})["verdict"], "ineligible")
 
+    def test_islands_resorts_and_us_cities_rejected(self):
+        for title, place in (("HR Coordinator / One&Only Kéa Island", ""), ("Office Clerk | Σαντορίνη", "Greece"), ("Client Coordinator Remote (Austin)", "Remote")):
+            self.assertEqual(rank.geography({"location_raw": place, "description_text": "", "title": title})["verdict"], "ineligible", title)
+
+
+@unittest.skipUnless((ROOT / "profile.json").exists(), "profile.json not unsealed")
+class NoSupportModerationOrSales(unittest.TestCase):
+    def ev(self, title, company="Acme", body=""):
+        return rank.evaluate({"title": title, "company": company, "location_raw": "Thessaloniki, Greece", "description_text": body})
+
+    def test_support_and_moderation_always_out(self):
+        for title in ("Dutch-speaking Customer Expert", "Guest Relations Administrator", "Client Services Coordinator", "Content Moderator - Dutch", "Search Quality Rater"):
+            self.assertTrue(self.ev(title)["rejection"], title)
+        self.assertEqual(self.ev("Content Moderator", "IOM")["rejection"], "excluded:moderation")
+
+    def test_sales_only_at_a_dream_company_and_capped(self):
+        self.assertEqual(self.ev("Sales Coordinator")["rejection"], "excluded:sales")
+        dream = self.ev("Sales Coordinator", "Fragomen")
+        self.assertFalse(dream["rejection"])
+        self.assertLessEqual(dream["score"], 64)
+
+    def test_sales_body_on_a_neutral_title(self):
+        self.assertEqual(self.ev("Operations Associate", body="Base salary plus commission. You will cold call prospects.")["rejection"], "excluded:sales")
+        self.assertFalse(self.ev("Project Assistant", body="Support the European Commission funded project team.")["rejection"])
+
+    def test_student_support_registrar_kept(self):
+        self.assertFalse(self.ev("Υπάλληλος Γραμματείας Προγραμμάτων (Registrar & Student Support)", "Mediterranean College")["rejection"])
+
 
 if __name__ == "__main__":
     unittest.main()

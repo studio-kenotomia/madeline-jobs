@@ -6,6 +6,7 @@
 | --- | --- | --- |
 | Discovery, ranking, radar, documents, email | GitHub Actions, every 10 minutes | Keeps running when the Mac is asleep or offline |
 | Phone dashboard | GitHub Pages at `studio-kenotomia.com/madeline-jobs/` | Static files plus an encrypted payload |
+| Fetch relay | Supabase edge function `job-fetch` | Reads sites that refuse GitHub's servers (Skywalker, DYPA, Pfizer Workday) from Supabase's network; token-checked, allow-listed hosts only. Any 403/429/timeout on an allow-listed host retries through it. |
 | Mac dashboard mirror | `server.py` on `127.0.0.1:8787` | Same web app, cached for offline use, sends commands |
 | Apply Bridge | `bridge/bridge.mjs` (Playwright) on the Mac | Logins and cookies stay on the Mac |
 
@@ -34,9 +35,14 @@ The repository is public so Actions minutes are free. It contains no contact det
 - The state branch and the Pages payload are ciphertext.
 - `profile.json`, the photo, caches, packages and the Playwright profile are gitignored.
 
+## Coverage (Dec 2026)
+
+About 90 sources: employer ATS boards (Greenhouse, Lever, Ashby, Workable, SmartRecruiters, Workday with Greece/Thessaloniki facets, Oracle HCM for IOM and UNDP, UltiPro, SuccessFactors RSS, Avature for Deloitte), Greek boards (Kariera, Skywalker, JobFind, xe.gr, DYPA, university career offices of AUTH, UoM and IHU, AUTH research calls, Diavgeia), EURES, UN careers, remote boards (Remotive, Jobicy, Himalayas, Remote Rocketship, 80,000 Hours, ...), Indeed Greece and LinkedIn through python-jobspy, and Google (Serper) for LinkedIn/Indeed/Glassdoor/JobFind leads.
+
+Hard rules: on-site only in Thessaloniki and its near suburbs (Peraia counts; Michaniona, Epanomi and further do not); remote only where Greece is allowed. No customer support or content moderation. No sales, except at a company close to her background (migration, environment, EU bodies), capped and flagged.
+
 ## Not built, and why
 
-- Web-search discovery is wired (`engine/adapters/search.py`) but off until a `BRAVE_API_KEY` secret exists.
 - No LLM is used. Classification and tailoring are deterministic so nothing can invent a fact. A model adapter can be added later behind the same linter.
 - Elevate Greece has no public data feed, so it is a manual watch.
-- LinkedIn, UN Jobs and IOM disallow crawlers; Indeed and Glassdoor block bots. They are manual watches on purpose.
+- UN Jobs, Impactpool, Climatebase and Glassdoor block automated readers; Glassdoor and LinkedIn are covered through Google leads.

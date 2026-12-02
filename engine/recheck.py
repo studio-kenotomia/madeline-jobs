@@ -61,6 +61,8 @@ def check(state: Dict, now: datetime, limit: int = 40) -> Dict[str, int]:
         else:
             stats["ok"] += 1
             job["confirmed_open_at"] = now.isoformat()
+            if title_present:
+                job["last_seen"] = now.isoformat()
     return stats
 
 

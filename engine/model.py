@@ -142,6 +142,7 @@ def fingerprint(record: Dict) -> str:
 def jobpostings_from_html(html: str) -> List[Dict]:
     found = []
     for raw in re.findall(r'<script[^>]+application/ld\+json[^>]*>(.*?)</script>', html or "", re.I | re.S):
+        raw = re.sub(r"^\s*(//)?\s*<!\[CDATA\[|(//)?\s*\]\]>\s*$", "", raw.strip())
         try:
             data = json.loads(raw.strip())
         except json.JSONDecodeError:

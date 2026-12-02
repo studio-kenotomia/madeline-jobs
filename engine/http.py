@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import ipaddress
 import json
+import os
+import re
 import socket
 import ssl
 import threading
@@ -22,6 +24,43 @@ _robots_lock = threading.Lock()
 _last_hit: Dict[str, float] = {}
 _host_lock = threading.Lock()
 SPACING = 0.6
+
+# Cloud fetch relay (Supabase edge function job-fetch). Some job sites refuse GitHub's servers
+# or rate-limit them; the relay fetches from Supabase's network so nothing depends on the Mac.
+RELAY_ENDPOINT = os.environ.get("RADAR_FETCH_URL", "https://sekrgfspurktfnryfaif.supabase.co/functions/v1/job-fetch")
+RELAY_HOSTS = re.compile(r"(^|\.)(skywalker\.gr|dypa\.gov\.gr|myworkdayjobs\.com|kariera\.gr|jobfind\.gr|xe\.gr|europa\.eu|oraclecloud\.com|careerjet\.gr|indeed\.com|ergasia\.gr|diavgeia\.gov\.gr)$")
+ALWAYS_RELAY = re.compile(r"(^|\.)(skywalker\.gr|dypa\.gov\.gr|pfizer\.wd1\.myworkdayjobs\.com)$")
+RELAY_STATS: Dict[str, int] = {"used": 0, "failed": 0}
+
+
+def relay_available(url: str) -> bool:
+    host = urllib.parse.urlsplit(url).hostname or ""
+    return bool(os.environ.get("RADAR_SYNC_TOKEN")) and os.environ.get("RADAR_HOST") != "mac" and bool(RELAY_HOSTS.search(host))
+
+
+def via_relay(url: str, *, data: Optional[bytes] = None, method: Optional[str] = None, accept: str = "", timeout: int = 70) -> Tuple[int, str, bytes]:
+    payload: Dict = {"url": url}
+    if data is not None or method == "POST":
+        payload["method"] = "POST"
+        payload["body"] = json.loads(data.decode()) if data else {}
+    if accept:
+        payload["accept"] = accept
+    request = urllib.request.Request(RELAY_ENDPOINT, data=json.dumps(payload).encode(), method="POST",
+                                     headers={"Content-Type": "application/json", "x-radar-token": os.environ.get("RADAR_SYNC_TOKEN", "")})
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            result = json.loads(response.read().decode("utf-8", "replace"))
+    except Exception:
+        RELAY_STATS["failed"] += 1
+        raise
+    if result.get("error"):
+        RELAY_STATS["failed"] += 1
+        raise ConnectionError(f"relay: {result['error']}")
+    RELAY_STATS["used"] += 1
+    status = int(result.get("status") or 0)
+    if status >= 400:
+        raise urllib.error.HTTPError(url, status, f"HTTP {status} via relay", None, None)
+    return status, result.get("content_type", ""), (result.get("text") or "").encode("utf-8")
 
 
 class Blocked(Exception):
@@ -86,6 +125,12 @@ def fetch(
 ) -> Tuple[int, str, bytes]:
     if check_robots and not allowed(url):
         raise Blocked(f"robots.txt disallows {url}")
+    host_name = urllib.parse.urlsplit(url).hostname or ""
+    if relay_available(url) and ALWAYS_RELAY.search(host_name):
+        try:
+            return via_relay(url, data=data, method=method, accept=(headers or {}).get("Accept", ""))
+        except Exception:
+            pass
     merged = {"User-Agent": BROWSER_AGENT, "Accept": "application/json,text/html,application/xml;q=0.9,*/*;q=0.5", "Accept-Language": "en,el;q=0.8"}
     merged.update(headers or {})
     context = ssl._create_unverified_context() if insecure else None
@@ -101,12 +146,16 @@ def fetch(
                 time.sleep(2 ** attempt * 2)
                 last_error = error
                 continue
+            if error.code in (403, 429, 503) and relay_available(url):
+                return via_relay(url, data=data, method=method, accept=merged.get("Accept", ""))
             raise
         except (urllib.error.URLError, TimeoutError, ConnectionError) as error:
             last_error = error
             if attempt < retries:
                 time.sleep(2 ** attempt)
                 continue
+            if relay_available(url):
+                return via_relay(url, data=data, method=method, accept=merged.get("Accept", ""))
             raise
     raise last_error
 

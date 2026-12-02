@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 from datetime import date, datetime, timezone
 from typing import Dict, List, Optional, Tuple
 
@@ -12,8 +13,11 @@ THESSALONIKI = [
     "thessaloniki", "tessaloniki", "salonica", "θεσσαλονίκ", "θεσ/νίκ", "kalamaria", "καλαμαριά", "pylaia", "pilea", "pylea", "πυλαία", "thermi", "θέρμη",
     "panorama", "πανόραμα", "evosmos", "εύοσμος", "neapoli", "νεάπολη", "stavroupoli", "σταυρούπολη", "ampelokipoi", "αμπελόκηποι", "chortiatis", "χορτιάτης",
     "oraiokastro", "ωραιόκαστρο", "sindos", "σίνδος", "kalochori", "καλοχώρι", "menemeni", "μενεμένη", "triandria", "τριανδρία", "toumpa", "τούμπα",
-    "peraia", "περαία", "kordelio", "κορδελιό", "polichni", "πολίχνη", "agios pavlos", "nea michaniona",
+    "peraia", "περαία", "kordelio", "κορδελιό", "polichni", "πολίχνη", "agios pavlos", "άγιος παύλος", "eleftherio", "ελευθέριο", "efkarpia", "ευκαρπία",
+    "harilaou", "χαριλάου", "pefka", "πεύκα", "retziki", "ρετζίκι", "finikas", "φοίνικας", "nea elvetia", "νέα ελβετία", "pylea", "κάτω τούμπα",
 ]
+# Too far from the city for her: only Thessaloniki and its near suburbs count.
+FAR_SUBURBS = ["michaniona", "μηχανιώνα", "epanomi", "επανομή", "lagadas", "λαγκαδά", "chalastra", "χαλάστρα", "nea moudania", "νέα μουδανιά", "chalkidona", "χαλκηδόνα"]
 REMOTE_OK = [
     r"\bgreece\b", r"ελλάδα", r"\bgr\b(?=$|[ ,;/)])", r"worldwide", r"anywhere", r"\bglobal\b", r"\bemea\b", r"\beurope\b", r"european union", r"\beu\b(?! citizens only in)",
     r"\beea\b", r"remote[- ]europe", r"cet\s*[±+-]", r"utc\s*[+±-]?\s*[0-3]\b", r"eastern europe", r"southern europe", r"balkans",
@@ -26,10 +30,24 @@ REMOTE_EXCLUDES = [
 US_HOURS = [r"(pst|est|cst|pacific|eastern|central) (time|hours|timezone)", r"(us|u\.s\.|american) (business )?hours", r"available (during|in) (the )?(us|u\.s\.|american|est|pst)", r"\b9(:00)? ?(am)? ?(-|to|–) ?(5|6)(:00)? ?pm (pst|est|pt|et)\b"]
 OTHER_CITIES = [
     "athens", "αθήνα", "piraeus", "πειραιά", "marousi", "μαρούσι", "chalandri", "χαλάνδρι", "glyfada", "γλυφάδα", "heraklion", "ηράκλειο", "patra", "πάτρα",
+    "attica", "αττική", "αττικής", "kifisia", "κηφισιά", "kallithea", "καλλιθέα", "nea smyrni", "νέα σμύρνη", "peristeri", "περιστέρι", "agia paraskevi", "αγία παρασκευή",
+    "voula", "βούλα", "koropi", "κορωπί", "acharnes", "αχαρνές", "psychiko", "ψυχικό", "melissia", "μελίσσια", "gerakas", "γέρακας", "pallini", "παλλήνη",
+    "nea ionia", "νέα ιωνία", "moschato", "μοσχάτο", "elliniko", "ελληνικό", "alimos", "άλιμος", "metamorfosi", "μεταμόρφωση", "aspropyrgos", "ασπρόπυργος", "kilkis", "κιλκίς",
     "larissa", "λάρισα", "ioannina", "ιωάννινα", "volos", "βόλος", "kilkis", "κιλκίς", "serres", "σέρρες", "katerini", "κατερίνη", "veria", "βέροια", "kavala", "καβάλα",
     "london", "amsterdam", "berlin", "paris", "madrid", "lisbon", "dublin", "brussels", "munich", "barcelona", "warsaw", "prague", "sofia", "bucharest", "cyprus", "limassol", "nicosia",
     "sheffield", "johannesburg", "new york", "san francisco", "toronto", "singapore",
 ]
+# Places she would have to move to (islands, resorts, other regions). Matched as whole words in the location and the title.
+FAR_PLACES = FAR_SUBURBS + [
+    "crete", "κρήτη", "elounda", "ελούντα", "chania", "χανιά", "rethymno", "ρέθυμνο", "hersonissos", "χερσόνησο", "agios nikolaos", "άγιος νικόλαος",
+    "mykonos", "μύκονος", "μύκονο", "santorini", "σαντορίνη", "θήρα", "rhodes", "ρόδος", "ρόδο", "kos", "κως", "corfu", "κέρκυρα", "kea", "kéa", "κέα", "paros", "πάρος",
+    "naxos", "νάξος", "zakynthos", "ζάκυνθος", "kefalonia", "κεφαλονιά", "lefkada", "λευκάδα", "skiathos", "σκιάθος", "costa navarino", "messinia", "μεσσηνία",
+    "peloponnese", "πελοπόννησ", "cyclades", "κυκλάδ", "dodecanese", "δωδεκάνησ", "ionian", "milos", "μήλος", "syros", "σύρος", "tinos", "τήνος", "lesvos", "λέσβος",
+    "chios", "χίος", "samos", "σάμος", "kalamata", "καλαμάτα", "nafplio", "ναύπλιο", "porto heli", "πόρτο χέλι", "halkidiki", "chalkidiki", "χαλκιδική", "kassandra", "κασσάνδρα", "sithonia", "σιθωνία",
+    "austin", "dallas", "houston", "chicago", "boston", "seattle", "denver", "atlanta", "miami", "los angeles", "phoenix", "san diego", "philadelphia", "nashville", "portland",
+]
+FAR_PLACE = None  # built after _plain() below
+
 AI_PATTERNS = [
     r"(use|in) (only )?your own words", r"ai[- ]generated", r"generated (content|answers|text)", r"plagiari[sz]m", r"chatgpt", r"large language model",
     r"without (the )?(use|help) of ai", r"do not use ai", r"use of ai (tools )?(will|may) (result in )?disqualif",
@@ -41,8 +59,20 @@ def _low(*parts: str) -> str:
     return " ".join(p or "" for p in parts).lower()
 
 
+def _plain(text_value: str) -> str:
+    """Lower case without Greek accents, so ΘΕΣΣΑΛΟΝΙΚΗ, Θεσσαλονίκη and θεσσαλονικη all match."""
+    decomposed = unicodedata.normalize("NFD", (text_value or "").lower())
+    return "".join(ch for ch in decomposed if not unicodedata.combining(ch)).replace("ς", "σ")
+
+
+THESSALONIKI_PLAIN = [_plain(w) for w in THESSALONIKI]
+FAR_SUBURBS_PLAIN = {_plain(w) for w in FAR_SUBURBS}
+FAR_PLACE = re.compile(r"(?<![a-zα-ω])(" + "|".join(sorted({re.escape(_plain(p)) for p in FAR_PLACES}, key=len, reverse=True)) + r")(?![a-zα-ω])")
+
+
 def _in_thessaloniki(text_value: str) -> bool:
-    return any(re.search(r"(?<![a-zα-ωά-ώ])" + re.escape(word), text_value) for word in THESSALONIKI)
+    plain = _plain(text_value)
+    return any(re.search(r"(?<![a-zα-ω])" + re.escape(word), plain) for word in THESSALONIKI_PLAIN)
 
 
 OTHER_LANGUAGES = [
@@ -73,6 +103,9 @@ COUNTRIES = [
     "abu dhabi", "dubai", "saudi", "turkey", "israel", "ukraine", "serbia", "north macedonia", "albania", "bulgaria", "romania", "poland", "czech", "hungary", "germany",
     "france", "spain", "portugal", "italy", "netherlands", "belgium", "ireland", "united kingdom", "uk", "sweden", "denmark", "norway", "finland", "austria", "switzerland",
     "malta", "cyprus", "croatia", "slovenia", "slovakia", "lithuania", "latvia", "estonia", "luxembourg",
+    "nicaragua", "honduras", "guatemala", "ecuador", "venezuela", "dominican republic", "jamaica", "bangladesh", "sri lanka", "nepal", "ghana", "uganda", "tanzania",
+    "ethiopia", "morocco", "tunisia", "jordan", "lebanon", "qatar", "kuwait", "bahrain", "oman", "kazakhstan", "armenia", "azerbaijan", "moldova", "bosnia", "montenegro",
+    "kosovo", "iceland", "sint maarten", "curacao", "suriname", "el salvador", "panama", "bolivia", "uruguay", "paraguay", "cameroon", "rwanda", "zambia", "zimbabwe",
 ]
 REGION_TITLE = re.compile(r"[-–(,]\s*(americas|apac|asia|us|usa|u\.s\.|north america|latam|uk|dach|nordics|india|japan|australia|anz|canada|mexico|brazil|shanghai|beijing|taipei|tokyo|singapore)\b", re.I)
 
@@ -88,7 +121,7 @@ def geography(job: Dict) -> Dict:
     remote_words = bool(re.search(r"\bremote\b|telecommute|work from home|home[- ]based|τηλεργασία|εξ αποστάσεως|fully distributed", loc + " " + mode + " " + body[:1500]))
     hybrid = "hybrid" in loc + mode or "υβριδικ" in loc + body[:800]
     in_thess = _in_thessaloniki(loc)
-    other_city = next((city for city in OTHER_CITIES if city in loc), None)
+    other_city = next((city for city in OTHER_CITIES if _plain(city) in _plain(loc)), None)
     result = {"work_mode": "onsite", "greece_remote": "no", "evidence": "", "thessaloniki": in_thess, "verdict": "ineligible"}
     title_region = REGION_TITLE.search(job.get("title") or "")
     if title_region and not re.search(r"emea|europe|greece|worldwide", (job.get("title") or "").lower()):
@@ -98,6 +131,11 @@ def geography(job: Dict) -> Dict:
     title_countries = [c for c in _countries_in(title_low) if c not in ("greece",)]
     if title_countries and not re.search(r"emea|europe|greece|worldwide|anywhere", title_low):
         result.update(evidence=f"The title ties it to {title_countries[0].title()}.")
+        return result
+    far = FAR_PLACE.search(_plain(_low(job.get("title"), job.get("location_raw"))))
+    far_suburb = bool(far and far.group(1).lower() in FAR_SUBURBS_PLAIN)
+    if far and (far_suburb or not in_thess) and not re.search(r"worldwide|anywhere|emea|europe|greece \(remote\)", loc):
+        result.update(evidence=f"Based in {far.group(1).title()}, away from Thessaloniki.")
         return result
     if in_thess:
         result.update(work_mode="remote" if mode == "remote" else ("hybrid" if hybrid else "onsite"), greece_remote="onsite", verdict="ok", evidence=job.get("location_raw", "")[:120])
@@ -261,9 +299,17 @@ def evaluate(job: Dict, *, first_seen: str = "", soft_weights: Optional[Dict] = 
     reasons: List[str] = []
     rejection = ""
 
-    if excluded:
+    dream = bool(excluded in ("sales", "customer_service") and taxonomy.DREAM_COMPANY.search(job.get("company") or ""))
+    if excluded and not dream:
         rejection = f"excluded:{excluded}"
+    if dream and family is None:
+        family = "operations"
+    if not excluded and re.search(r"(commission[- ]based|on commission|plus commission|commission (structure|scheme|plan)|\bquota\b|cold[- ]call|sales targets?|revenue targets?|close deals|book(ing)? meetings|inbound (calls|tickets)|handle (customer|incoming) (calls|enquiries|inquiries|tickets))", body[:2500].lower()) \
+            and not taxonomy.DREAM_COMPANY.search(job.get("company") or ""):
+        rejection = "excluded:sales" if re.search(r"commission[- ]based|on commission|plus commission|commission (structure|scheme|plan)|\bquota\b|cold[- ]call|sales targets?|revenue targets?|close deals|book(ing)? meetings", body[:2500].lower()) else "excluded:customer_service"
     if excluded == "engineering" and re.search(r"project (assistant|coordinator)", low_title):
+        rejection = ""
+    if excluded == "customer_service" and re.search(r"project|programme|program\b|r&d|research|grant", low_title) and not re.search(r"customer|client|guest|call|contact cent", low_title):
         rejection = ""
     if not rejection and (
         re.search(r"degree in biology|biologist|πτυχίο βιολογ", low) and re.search(r"diving|open water|scuba|κατάδυσ|driver'?s licen|δίπλωμα οδήγησης", low)
@@ -384,7 +430,7 @@ def evaluate(job: Dict, *, first_seen: str = "", soft_weights: Optional[Dict] = 
     if re.search(r"\beu\b|european|horizon|erasmus|interreg|ευρωπαϊκ", low):
         domain = max(domain, 0.9)
     fresh = freshness(job, first_seen)
-    source_conf = {"ats": 1.0, "jsonld": 0.9, "board": 0.75, "page": 0.8, "public_registry": 0.85, "manual": 0.9}.get(job.get("source_type", ""), 0.7)
+    source_conf = {"ats": 1.0, "jsonld": 0.9, "board": 0.75, "page": 0.8, "public_registry": 0.85, "manual": 0.9, "lead": 0.65}.get(job.get("source_type", ""), 0.7)
     effort = 0.9 if policy == "prohibited" else 1.0
     pay = 1.0
     salary = job.get("salary") or {}
@@ -437,6 +483,9 @@ def evaluate(job: Dict, *, first_seen: str = "", soft_weights: Optional[Dict] = 
         eligibility = "VERIFY"
         unknowns.append("Possible scam signal: " + ", ".join(scam))
 
+    if dream:
+        gaps.insert(0, f"A {'sales' if excluded == 'sales' else 'client-facing'} role, shown only because {job.get('company')} is close to her background.")
+        overall = min(overall, 64)
     hard_blocker = any("strong Greek" in b or "driving" in b or "The role needs" in b for b in blockers)
     if hard_blocker:
         overall = min(overall, 55)

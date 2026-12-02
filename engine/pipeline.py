@@ -17,8 +17,12 @@ from . import crypto, documents, evidence, http, inbox, media, model, notify, ra
 from .adapters import ats, greek, pages, radar as radar_signals, search
 
 ROOT = Path(__file__).resolve().parent.parent
-SOURCE_RANK = {"ats": 4, "page": 3, "public_registry": 3, "jsonld": 3, "board": 2, "manual": 4}
+SOURCE_RANK = {"ats": 4, "page": 3, "public_registry": 3, "jsonld": 3, "board": 2, "manual": 4, "lead": 1}
 VISIBLE = ("exceptional", "apply", "worth", "verify")
+
+
+# Sources that run different queries each time: a job missing from one run says nothing about it closing.
+ROTATING_SOURCES = {"web-search", "search-leads"}
 
 
 def utcnow() -> datetime:
@@ -117,7 +121,7 @@ def run_sources(state: Dict, sources: List[Dict], now: datetime) -> Dict[str, Di
                     health["warning"] = "Returned nothing, though it normally has listings. Check whether the site changed."
                 else:
                     health["warning"] = ""
-                if source["id"] in ("kariera", "euraxess"):
+                if source["id"] in ("kariera", "euraxess", "jobfind", "xe", "uom-career", "deloitte-cm"):
                     seen = state["seen_detail"].setdefault(source["id"], [])
                     for job in jobs:
                         board_id = str(job.get("extra", {}).get("board_id") or job.get("source_job_id") or "")
@@ -189,6 +193,8 @@ def merge(state: Dict, results: Dict[str, Dict], now: datetime, rejections: Coun
                 state["fingerprints"][fp] = record["id"]
                 new_ids.append(record["id"])
                 present.add(record["id"])
+        if source_id in ROTATING_SOURCES:
+            continue
         for job_id, job in state["jobs"].items():
             if job_id in present or job.get("open_status") == "closed":
                 continue

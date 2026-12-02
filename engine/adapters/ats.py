@@ -146,9 +146,18 @@ def smartrecruiters(company_id: str, company: str, detail_limit: int = 30, known
 
 
 def workable_account(slug: str, company: str) -> List[Dict]:
-    data = http.post_json(f"https://apply.workable.com/api/v3/accounts/{slug}/jobs", {"query": "", "location": [], "department": [], "worktype": [], "remote": []})
+    results, token = [], ""
+    for _ in range(10):
+        payload = {"query": "", "location": [], "department": [], "worktype": [], "remote": []}
+        if token:
+            payload["token"] = token
+        data = http.post_json(f"https://apply.workable.com/api/v3/accounts/{slug}/jobs", payload)
+        results += data.get("results") or []
+        token = data.get("nextPage") or ""
+        if not token or len(results) >= int(data.get("total") or 0):
+            break
     jobs = []
-    for item in data.get("results") or []:
+    for item in results:
         location = item.get("location") or {}
         loc = ", ".join(x for x in (location.get("city"), location.get("region"), location.get("country")) if x)
         shortcode = item.get("shortcode")
@@ -196,21 +205,33 @@ def personio(slug: str, company: str) -> List[Dict]:
     return jobs
 
 
-def workday(tenant: str, site: str, host: str, company: str, search: str = "", limit: int = 40) -> List[Dict]:
+def workday(tenant: str, site: str, host: str, company: str, search: str = "", limit: int = 100, facets: Dict = None) -> List[Dict]:
+    """All postings matching the search, paged. Full text only for titles that could fit; the rest are judged on the title."""
+    from .. import taxonomy
     base = f"https://{tenant}.{host}.myworkdayjobs.com"
-    data = http.post_json(f"{base}/wday/cxs/{tenant}/{site}/jobs", {"appliedFacets": {}, "limit": 20, "offset": 0, "searchText": search})
+    postings: List[Dict] = []
+    offset = 0
+    while offset < limit:
+        data = http.post_json(f"{base}/wday/cxs/{tenant}/{site}/jobs", {"appliedFacets": facets or {}, "limit": 20, "offset": offset, "searchText": search})
+        page = data.get("jobPostings") or []
+        postings += page
+        offset += 20
+        if not page or offset >= int(data.get("total") or 0):
+            break
     jobs = []
-    for item in (data.get("jobPostings") or [])[:limit]:
+    for item in postings[:limit]:
         path = item.get("externalPath") or ""
         url = f"{base}/en-US/{site}{path}"
-        body = ""
-        try:
-            detail = http.get_json(f"{base}/wday/cxs/{tenant}/{site}{path}")
-            info = detail.get("jobPostingInfo") or {}
-            body = strip_html(info.get("jobDescription") or "")
-            posted = info.get("startDate")
-        except Exception:
-            posted = ""
+        body, posted = "", ""
+        family, excluded = taxonomy.family_of(item.get("title") or "", "")
+        if not excluded:
+            try:
+                detail = http.get_json(f"{base}/wday/cxs/{tenant}/{site}{path}")
+                info = detail.get("jobPostingInfo") or {}
+                body = strip_html(info.get("jobDescription") or "")
+                posted = info.get("startDate") or ""
+            except Exception:
+                pass
         jobs.append(make_job(
             source=f"workday:{tenant}", source_type="ats", title=item.get("title") or "", company=company, url=url, application_url=url + "/apply",
             location=item.get("locationsText") or "", description_text=body, source_job_id=(item.get("bulletFields") or [path])[0],
