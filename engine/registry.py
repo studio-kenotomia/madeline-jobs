@@ -124,7 +124,8 @@ def search_leads(ctx: Dict) -> List[Dict]:
     from .model import make_job
     offset = int(datetime.now(timezone.utc).timestamp() // 14400) * 3
     jobs = []
-    for result in search.serper(limit_queries=3, offset=offset, queries=search.LEAD_QUERIES, recency="qdr:w"):
+    results = search.serper(limit_queries=3, offset=offset, queries=search.LEAD_QUERIES, recency="qdr:w")
+    for result in results:
         url = result.get("url") or ""
         if not re.search(r"linkedin\.com/jobs/view/|indeed\.com/(viewjob|rc/clk|m/basecamp/viewjob)|glassdoor\.[a-z.]+/(job-listing|Job/)|jobfind\.gr/JobAd|kariera\.gr/(en/)?jobs/|skywalker\.gr/el/aggelia-ergasias/|workable\.com|lever\.co|greenhouse\.io|europelanguagejobs|myworkdayjobs", url):
             continue
@@ -138,6 +139,9 @@ def search_leads(ctx: Dict) -> List[Dict]:
             source_job_id=re.sub(r"[?#].*$", "", url), date_posted=search.relative_date(lead["date"]),
             extra={"found_by_query": lead["query"], "lead": True},
         ))
+    if not jobs:
+        sample = "; ".join((r.get("url") or "")[:70] for r in results[:3])
+        raise RuntimeError(f"Google returned {len(results)} results for this round and none were job pages. {sample}")
     return jobs
 
 

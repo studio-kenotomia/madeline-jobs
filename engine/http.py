@@ -46,7 +46,9 @@ def via_relay(url: str, *, data: Optional[bytes] = None, method: Optional[str] =
     if accept:
         payload["accept"] = accept
     request = urllib.request.Request(RELAY_ENDPOINT, data=json.dumps(payload).encode(), method="POST",
-                                     headers={"Content-Type": "application/json", "x-radar-token": os.environ.get("RADAR_SYNC_TOKEN", "")})
+                                     headers={"Content-Type": "application/json", "x-radar-token": os.environ.get("RADAR_SYNC_TOKEN", ""),
+                                              # Run the function in Frankfurt: Greek sites block US traffic, and GitHub's runners are in the US.
+                                              "x-region": os.environ.get("RADAR_FETCH_REGION", "eu-central-1")})
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
             result = json.loads(response.read().decode("utf-8", "replace"))
