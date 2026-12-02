@@ -109,8 +109,14 @@ jobs:
         with:
           path: site
       - uses: actions/deploy-pages@v4
+        id: deploy
+        continue-on-error: true
+      - name: Retry the Pages deploy once
+        if: steps.deploy.outcome == 'failure'
+        uses: actions/deploy-pages@v4
       - name: Keep the chain alive if GitHub's schedule stalls
-        if: github.event_name != 'issues'
+        # always(): a failed step (usually a flaky Pages deploy) must never stop the 10-minute chain.
+        if: always() && github.event_name != 'issues'
         run: |
           python - <<'PY'
           import json, os, subprocess, time, urllib.request
